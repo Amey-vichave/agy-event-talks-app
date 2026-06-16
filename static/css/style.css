@@ -453,6 +453,43 @@ body {
     transform: scale(1.05);
 }
 
+/* Card Header Action Buttons Wrapper */
+.card-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* Action Trigger (Copy) */
+.copy-action-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
+    padding: 0.4rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: var(--transition-fast);
+}
+
+.copy-action-btn:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: white;
+    transform: scale(1.05);
+}
+
+.copy-action-btn.success {
+    color: var(--feature-color);
+    border-color: var(--feature-border);
+    background-color: var(--feature-bg);
+}
+
+
 /* Card Content styling */
 .card-content {
     font-size: 0.95rem;

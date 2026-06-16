@@ -5,6 +5,7 @@ let searchQuery = '';
 
 // DOM Elements
 const refreshBtn = document.getElementById('refresh-btn');
+const exportCsvBtn = document.getElementById('export-csv-btn');
 const retryBtn = document.getElementById('retry-btn');
 const resetFiltersBtn = document.getElementById('reset-filters-btn');
 const searchInput = document.getElementById('search-input');
@@ -44,8 +45,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Setup Event Listeners
 function setupEventListeners() {
-    // Refresh buttons
+    // Action buttons
     refreshBtn.addEventListener('click', fetchReleaseNotes);
+    exportCsvBtn.addEventListener('click', exportToCSV);
     retryBtn.addEventListener('click', fetchReleaseNotes);
     resetFiltersBtn.addEventListener('click', clearAllFilters);
     
@@ -133,6 +135,11 @@ function showState(state) {
     errorState.style.display = state === 'error' ? 'flex' : 'none';
     emptyState.style.display = state === 'empty' ? 'flex' : 'none';
     notesContainer.style.display = state === 'content' ? 'flex' : 'none';
+    
+    // Enable/disable Export CSV button based on if we have content
+    if (exportCsvBtn) {
+        exportCsvBtn.disabled = (state !== 'content' || allReleaseNotes.length === 0);
+    }
 }
 
 // Clear all filter search states
@@ -243,7 +250,7 @@ function renderTimeline(entries) {
             
             updateCard.className = `update-card ${typeClass}`;
             
-            // Header: Badge & Tweet Button
+            // Header: Badge & Actions wrapper
             const cardHeader = document.createElement('div');
             cardHeader.className = 'card-header';
             
@@ -251,13 +258,25 @@ function renderTimeline(entries) {
             badge.className = `badge ${badgeClass}`;
             badge.textContent = update.type;
             
+            const cardActions = document.createElement('div');
+            cardActions.className = 'card-actions';
+            
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'copy-action-btn';
+            copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy';
+            copyBtn.title = 'Copy text to clipboard';
+            copyBtn.addEventListener('click', () => copyToClipboard(update.plain_text, copyBtn));
+            
             const tweetBtn = document.createElement('button');
             tweetBtn.className = 'tweet-action-btn';
             tweetBtn.innerHTML = '<i class="fa-brands fa-x-twitter"></i> Tweet';
             tweetBtn.addEventListener('click', () => openTweetModal(entry.date, update));
             
+            cardActions.appendChild(copyBtn);
+            cardActions.appendChild(tweetBtn);
+            
             cardHeader.appendChild(badge);
-            cardHeader.appendChild(tweetBtn);
+            cardHeader.appendChild(cardActions);
             
             // Content
             const cardContent = document.createElement('div');
@@ -374,4 +393,113 @@ function showToast(message) {
 // Utility to normalize date strings
 function formatDate(dateStr) {
     return dateStr;
+}
+
+// Copy update details to clipboard
+function copyToClipboard(text, buttonElement) {
+    navigator.clipboard.writeText(text).then(() => {
+        // Success feedback state
+        buttonElement.classList.add('success');
+        const originalHtml = buttonElement.innerHTML;
+        buttonElement.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
+        showToast('Copied update text to clipboard!');
+        
+        setTimeout(() => {
+            buttonElement.classList.remove('success');
+            buttonElement.innerHTML = originalHtml;
+        }, 2000);
+    }).catch(err => {
+        console.error('Failed to copy text: ', err);
+        showToast('Failed to copy to clipboard.');
+    });
+}
+
+// Export currently filtered release notes to CSV file
+function exportToCSV() {
+    if (allReleaseNotes.length === 0) return;
+    
+    // We'll export the currently filtered/searched list of updates
+    const filteredEntries = [];
+    allReleaseNotes.forEach(entry => {
+        const matchingUpdates = entry.updates.filter(update => {
+            if (activeTypeFilter !== 'all') {
+                if (activeTypeFilter === 'Changed/Other') {
+                    if (['Feature', 'Issue', 'Deprecation'].includes(update.type)) {
+                        return false;
+                    }
+                } else if (update.type !== activeTypeFilter) {
+                    return false;
+                }
+            }
+            if (searchQuery) {
+                const textMatch = update.plain_text.toLowerCase().includes(searchQuery);
+                const typeMatch = update.type.toLowerCase().includes(searchQuery);
+                return textMatch || typeMatch;
+            }
+            return true;
+        });
+        
+        if (matchingUpdates.length > 0) {
+            filteredEntries.push({
+                ...entry,
+                updates: matchingUpdates
+            });
+        }
+    });
+    
+    if (filteredEntries.length === 0) {
+        showToast('No data matches the current filters to export!');
+        return;
+    }
+    
+    // Construct CSV rows
+    const headers = ['Date', 'Type', 'Update Details', 'Official Link'];
+    const rows = [headers];
+    
+    filteredEntries.forEach(entry => {
+        entry.updates.forEach(update => {
+            rows.push([
+                entry.date,
+                update.type,
+                update.plain_text,
+                entry.link
+            ]);
+        });
+    });
+    
+    // Escape cell values and compile into CSV
+    const csvContent = rows.map(row => 
+        row.map(val => {
+            const cell = val === null || val === undefined ? '' : String(val);
+            return `"${cell.replace(/"/g, '""')}"`;
+        }).join(',')
+    ).join('\r\n');
+    
+    // Trigger download of the CSV
+    try {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        
+        let filename = 'bigquery_release_notes';
+        if (activeTypeFilter !== 'all') {
+            filename += `_${activeTypeFilter.toLowerCase().replace('/', '_')}`;
+        }
+        if (searchQuery) {
+            filename += `_search`;
+        }
+        filename += '.csv';
+        
+        link.setAttribute("download", filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        
+        showToast(`Exported ${rows.length - 1} updates to CSV!`);
+    } catch (error) {
+        console.error('CSV Export failed:', error);
+        showToast('Failed to export CSV.');
+    }
 }
